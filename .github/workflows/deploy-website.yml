@@ -1,0 +1,61 @@
+name: Deploy Website dari ZIP
+
+# CARA PAKAI:
+# 1) Sekali saja: simpan file ini di repo sebagai .github/workflows/deploy-website.yml
+#    dan set Settings > Pages > Source = "GitHub Actions".
+# 2) Setelah itu cukup upload 1 file .zip (tanpa ekstrak) ke root repo.
+#    Mau update? Upload zip baru dengan nama sama (timpa). Website terbit otomatis.
+# Pastikan hanya ADA SATU file .zip di root repo.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '*.zip'
+      - '.github/workflows/deploy-website.yml'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ekstrak zip
+        run: |
+          set -e
+          N=$(ls -1 *.zip 2>/dev/null | wc -l)
+          if [ "$N" -ne 1 ]; then
+            echo "::error::Harus ada tepat 1 file .zip di root repo (sekarang: $N)"; exit 1
+          fi
+          rm -rf _x site
+          mkdir _x
+          unzip -q *.zip -d _x
+          rm -rf _x/__MACOSX
+          if [ "$(ls -A _x | wc -l)" -eq 1 ] && [ -d "_x/$(ls -A _x)" ]; then
+            mv "_x/$(ls -A _x)" site
+          else
+            mv _x site
+          fi
+          rm -rf site/.github
+          touch site/.nojekyll
+          test -f site/index.html || { echo "::error::index.html tidak ditemukan di dalam zip"; exit 1; }
+          ls site
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
